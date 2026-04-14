@@ -145,7 +145,7 @@ def download_embedding_model(local_path: str = "../data/bge-m3-local"):
 def load_embedding_model(local_path: str = "../data/bge-m3-local"):
     abs_path = download_embedding_model(local_path)
     print("Memuat model BGE-M3...")
-    model = BGEM3FlagModel(abs_path, use_fp16=True, devices="cuda")
+    model = BGEM3FlagModel(abs_path, use_fp16=True, devices="cpu")
     print("Model BGE-M3 siap")
     return model
 
