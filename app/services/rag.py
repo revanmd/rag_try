@@ -111,7 +111,7 @@ class RagService:
 
         results = self.collection_document.hybrid_search(
             reqs=[req_dense, req_sparse],
-            rerank=WeightedRanker(0.3, 0.7), # Ubah ranker menjadi rerank
+            rerank=WeightedRanker(0.2, 0.5), # Ubah ranker menjadi rerank
             limit=limit_dense,
             output_fields=["media_id", "document_id", "chunk_id", "document_title", "chunk_title", "content", "category", "mode", "user_id"]
         )

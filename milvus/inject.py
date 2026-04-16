@@ -25,6 +25,8 @@ from pymilvus import (
     CollectionSchema,
     DataType,
     Collection,
+    Function,
+    FunctionType
 )
 
 
@@ -36,7 +38,7 @@ DUMP_DIR       = "../data/dumps"               # folder output dump
 
 MILVUS_HOST    = "localhost"
 MILVUS_PORT    = "19530"
-COLLECTION_NAME = "aipims"
+COLLECTION_NAME = "aipims_v2"
 
 DENSE_DIM  = 1024
 BATCH_SIZE = 10
@@ -61,7 +63,7 @@ def load_csv(path: str) -> pd.DataFrame:
     df["user_id"]       = df["user_id"].fillna("").astype(str)
     df["mode"]          = df["mode"].str.strip().str.lower()
     df["content"]       = df["content"].str[:65535]
-    df["document_title"]= df["document_title"].str[:65535]
+    df["document_title"]= df["document_title"].str[:1000]
     df["chunk_id"]      = df["chunk_id"].astype(int)
     df["chunk_title"]   = df["chunk_title"].str[:65535]
 
@@ -89,7 +91,10 @@ def create_collection(name: str, dense_dim: int) -> Collection:
         FieldSchema(name="pk",             dtype=DataType.INT64,         is_primary=True, auto_id=True),
         FieldSchema(name="media_id",       dtype=DataType.VARCHAR,       max_length=10),
         FieldSchema(name="document_id",    dtype=DataType.VARCHAR,       max_length=10),
-        FieldSchema(name="document_title", dtype=DataType.VARCHAR,       max_length=65535),
+        FieldSchema(name="document_title", dtype=DataType.VARCHAR,       max_length=1000, enable_analyzer=True), 
+        FieldSchema(name="title_bm25_vector", dtype=DataType.SPARSE_FLOAT_VECTOR),
+        FieldSchema(name="document_number", dtype=DataType.VARCHAR,       max_length=100),
+        FieldSchema(name="document_issued", dtype=DataType.VARCHAR,       max_length=10),
         FieldSchema(name="chunk_id",       dtype=DataType.INT64),
         FieldSchema(name="chunk_title",    dtype=DataType.VARCHAR,       max_length=65535),
         FieldSchema(name="content",        dtype=DataType.VARCHAR,       max_length=65535),
@@ -100,7 +105,15 @@ def create_collection(name: str, dense_dim: int) -> Collection:
         FieldSchema(name="sparse_vector",  dtype=DataType.SPARSE_FLOAT_VECTOR),
     ]
 
-    schema     = CollectionSchema(fields, description="Document chunks with BGE-M3 embeddings")
+    # 2. Tambahkan Fungsi BM25
+    bm25_func = Function(
+        name="bm25_process",
+        function_type=FunctionType.BM25, 
+        input_field_names=["document_title"],
+        output_field_names=["title_bm25_vector"]
+    )
+
+    schema     = CollectionSchema(fields, functions=[bm25_func], description="Document chunks with BGE-M3 embeddings")
     collection = Collection(name=name, schema=schema)
     print(f"✅ Collection '{name}' berhasil dibuat")
     return collection
@@ -115,10 +128,16 @@ def build_index(collection: Collection):
     index_sparse = {
         "metric_type": "IP",
         "index_type":  "SPARSE_INVERTED_INDEX",
-        "params":      {"drop_ratio_build": 0.2},
+        "params":      {"drop_ratio_build": 0.3},
     }
+    index_params_bm25 = {
+        "index_type": "SPARSE_INVERTED_INDEX", 
+        "metric_type": "BM25",
+        "params": {"drop_ratio_build": 0.0}
+    }
+    collection.create_index(field_name="title_bm25_vector", index_params=index_params_bm25)
     collection.create_index(field_name="dense_vector",  index_params=index_dense)
-    collection.create_index(field_name="sparse_vector", index_params=index_sparse)
+    collection.create_index(field_name="sparse_vector", index_params=index_sparse) 
     collection.load()
     print("✅ Index berhasil dibuat dan collection di-load ke memori")
 
@@ -208,10 +227,19 @@ def load_dump(dump_dir: str = DUMP_DIR):
     sparse_path = os.path.join(dump_dir, "sparse_vecs.pkl")
 
     df                   = pd.read_csv(meta_path, dtype="str")
+    
+    doc_info_path = os.path.join("..", "data", "document_number_issued_at.csv")
+    doc_info_df = pd.read_csv(doc_info_path, dtype="str").drop_duplicates(subset=["id"])
+    doc_number_map = doc_info_df.set_index("id")["number"]
+    doc_issued_map = doc_info_df.set_index("id")["issued_at"]
+    
+    df["document_number"] = df["document_id"].map(doc_number_map)
+    df["document_issued"] = df["document_id"].map(doc_issued_map)
+
     df["chunk_id"]       = df["chunk_id"].astype(int)
     df["content"]        = df["content"].str[:60000]
     df["chunk_title"]    = df["chunk_title"].str[:60000]
-    df["document_title"] = df["document_title"].str[:60000]
+    df["document_title"] = df["document_title"].str[:990]
 
     dense_vecs  = np.load(dense_path).tolist()
 
@@ -273,6 +301,8 @@ def _build_rows(batch: pd.DataFrame, dense: list, sparse: list) -> list:
         batch["media_id"].fillna("").astype(str).tolist(),
         batch["document_id"].fillna("").astype(str).tolist(),
         batch["document_title"].fillna("").astype(str).tolist(),
+        batch["document_number"].fillna("").astype(str).tolist(),
+        batch["document_issued"].fillna("").astype(str).tolist(),
         batch["chunk_id"].tolist(),
         batch["chunk_title"].fillna("").astype(str).tolist(),  # ← fix di sini
         batch["content"].fillna("").astype(str).tolist(),
