@@ -1,7 +1,8 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from app.database import create_db_and_tables
-from app.routers import users, search_history, gemini, rag
+from app.routers import search_history, gemini, rag
+from app.middleware import APIKeyMiddleware
 
 
 @asynccontextmanager
@@ -17,7 +18,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-app.include_router(users.router)
+app.add_middleware(APIKeyMiddleware)
 app.include_router(search_history.router)
 app.include_router(gemini.router)
 app.include_router(rag.router)

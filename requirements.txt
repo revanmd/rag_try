@@ -98,9 +98,9 @@ starlette==0.38.6
 sympy==1.13.1
 threadpoolctl==3.6.0
 tokenizers==0.22.2
-torch==2.6.0+cu124
-torchaudio==2.6.0+cu124
-torchvision==0.21.0+cu124
+torch==2.6.0
+torchaudio==2.6.0
+torchvision==0.21.0
 tqdm==4.67.3
 transformers==5.5.3
 trec-car-tools==2.6

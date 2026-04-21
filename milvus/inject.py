@@ -296,21 +296,22 @@ def inject_from_dump(df: pd.DataFrame, dense_vecs: list, sparse_vecs: list, coll
 
 
 def _build_rows(batch: pd.DataFrame, dense: list, sparse: list) -> list:
-    """Helper — susun data sesuai urutan field collection."""
+    """Susun data sesuai urutan FieldSchema di create_collection."""
     return [
-        batch["media_id"].fillna("").astype(str).tolist(),
-        batch["document_id"].fillna("").astype(str).tolist(),
-        batch["document_title"].fillna("").astype(str).tolist(),
-        batch["document_number"].fillna("").astype(str).tolist(),
-        batch["document_issued"].fillna("").astype(str).tolist(),
-        batch["chunk_id"].tolist(),
-        batch["chunk_title"].fillna("").astype(str).tolist(),  # ← fix di sini
-        batch["content"].fillna("").astype(str).tolist(),
-        batch["category"].fillna("").astype(str).tolist(),
-        batch["mode"].fillna("").astype(str).tolist(),
-        batch["user_id"].fillna("").astype(str).tolist(),
-        dense,
-        sparse,
+        batch["media_id"].fillna("").astype(str).tolist(),           # media_id
+        batch["document_id"].fillna("").astype(str).tolist(),        # document_id
+        batch["document_title"].fillna("").astype(str).tolist(),     # document_title
+        # title_bm25_vector (skip karena diisi otomatis oleh Function BM25)
+        batch["document_number"].fillna("").astype(str).tolist(),    # document_number
+        batch["document_issued"].fillna("").astype(str).tolist(),    # document_issued
+        batch["chunk_id"].astype(int).tolist(),                      # chunk_id
+        batch["chunk_title"].fillna("").astype(str).tolist(),        # chunk_title
+        batch["content"].fillna("").astype(str).tolist(),             # content
+        batch["category"].fillna("").astype(str).tolist(),           # category
+        batch["mode"].fillna("").astype(str).tolist(),               # mode
+        batch["user_id"].fillna("").astype(str).tolist(),            # user_id
+        dense,                                                       # dense_vector
+        sparse,                                                      # sparse_vector
     ]
 
 

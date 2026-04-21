@@ -1,0 +1,25 @@
+# Direktori data
+data/
+data
+
+# Lingkungan Virtual dan Cache Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+
+# Variabel Lingkungan
+.env
+
+# Git
+.git/
+.gitignore
+
+# Docker
+Dockerfile
+.dockerignore
+README.md

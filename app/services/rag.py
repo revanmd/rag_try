@@ -12,6 +12,7 @@ if not hasattr(import_utils, "is_torch_fx_available"):
 
 import numpy as np
 from FlagEmbedding import BGEM3FlagModel
+from huggingface_hub import snapshot_download
 from pymilvus import AnnSearchRequest, WeightedRanker
 from pymilvus import (
     connections,
@@ -82,17 +83,20 @@ class RagService:
     
     def search_document(self, query: str, mode_filter: str = "private", user_id: str = "", page_number: int = 1, limit: int = 10, limit_dense: int = 50):
         """
-        Hybrid Search (Dense + Sparse) dengan BGE-M3 dan filter akses.
+        Hybrid Search (Dense + Sparse + BM25) dengan BGE-M3 dan filter akses.
         """
+        # 1. Encode query untuk Dense dan Sparse (Lexical)
         q_output = self.model.encode([query], return_dense=True, return_sparse=True)
         dense_vec = q_output['dense_vecs'][0].tolist()
         sparse_vec = q_output['lexical_weights'][0]
 
+        # 2. Setup Filter Ekspresi
         if mode_filter == "public":
             expr = "mode == 'public'"
         else:
             expr = f"mode == 'public' || (mode == 'private' && user_id == '{user_id}')"
 
+        # 3. Definisikan Search Requests
         req_dense = AnnSearchRequest(
             data=[dense_vec],
             anns_field="dense_vector",
@@ -109,13 +113,25 @@ class RagService:
             expr=expr
         )
 
-        results = self.collection_document.hybrid_search(
-            reqs=[req_dense, req_sparse],
-            rerank=WeightedRanker(0.2, 0.5), # Ubah ranker menjadi rerank
+        # Tambahan: BM25 Search Request
+        req_bm25 = AnnSearchRequest(
+            data=[query], 
+            anns_field="title_bm25_vector",
+            param={"metric_type": "BM25"},
             limit=limit_dense,
-            output_fields=["media_id", "document_id", "chunk_id", "document_title", "chunk_title", "content", "category", "mode", "user_id"]
+            expr=expr
         )
 
+        # 4. Eksekusi Hybrid Search dengan 3 Request
+        results = self.collection_document.hybrid_search(
+            reqs=[req_dense, req_sparse, req_bm25],
+            # Bobot: 0.4 (Dense), 0.3 (Sparse), 0.3 (BM25)
+            rerank=WeightedRanker(0.4, 0.3, 0.3), 
+            limit=limit_dense,
+            output_fields=["media_id", "document_id", "chunk_id", "document_title", "chunk_title", "content", "category", "mode", "user_id", "document_issued", "document_number"]
+        )
+
+        # 5. Grouping Berdasarkan document_id
         hits = results[0]
         grouped_docs = {}
 
@@ -135,18 +151,21 @@ class RagService:
                         "media_id": hit.entity.get("media_id"),
                         "document_id": doc_id,
                         "chunk_id": hit.entity.get("chunk_id"),
+                        "document_issued": hit.entity.get("document_issued"),
+                        "document_number": hit.entity.get("document_number"),
                         "content": content,
                     },
                     "pk": hit.id
                 }
             else:
+                # Menggabungkan konten jika berasal dari dokumen yang sama
                 grouped_docs[doc_id]["entity"]["content"] += f"\n{content}"
 
         grouped_list = list(grouped_docs.values())
 
-        # PAGINATION 
+        # 6. Pagination
         total_data = len(grouped_list)
-        total_pages = (total_data + limit - 1) // limit  # Ceiling division untuk menghitung total halaman
+        total_pages = (total_data + limit - 1) // limit
         
         start_idx = (page_number - 1) * limit
         end_idx = start_idx + limit
@@ -162,5 +181,4 @@ class RagService:
                 "total_pages": total_pages
             }
         }
-
 rag_service = RagService.get_instance()
